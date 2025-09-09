@@ -1,20 +1,28 @@
-# ---------- Build stage ----------
-FROM maven:3.9-eclipse-temurin-21 AS build
+# -------- Build stage --------
+FROM maven:3.9.2-eclipse-temurin-21 AS builder
 WORKDIR /app
 
+# Copy Maven files
 COPY pom.xml .
-# Cache deps to speed up rebuilds
-RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests dependency:go-offline
 
+# Download dependencies
+RUN mvn dependency:go-offline
+
+# Copy source code
 COPY src ./src
-RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests clean install package
 
-# ---------- Run stage ----------
-FROM eclipse-temurin:21-jre-alpine
+# Build the Spring Boot jar
+RUN mvn clean package -DskipTests
+
+# -------- Run stage --------
+FROM eclipse-temurin:21-jre
 WORKDIR /app
 
-COPY --from=build /app/target/*.jar app.jar
+# Copy the built jar from the builder stage
+COPY --from=builder /app/target/*.jar app.jar
 
-ENV JAVA_OPTS=""
+# Expose backend port
 EXPOSE 8081
-ENTRYPOINT ["sh","-c","java $JAVA_OPTS -jar app.jar"]
+
+# Start the backend
+CMD ["java", "-jar", "app.jar"]
